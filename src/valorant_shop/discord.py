@@ -30,7 +30,8 @@ def _duration(seconds: int) -> str:
     return f"{hours}h {minutes}m"
 
 
-def build_payload(store: Store, now: float | None = None) -> dict:
+def build_daily_payload(store: Store, now: float | None = None) -> dict:
+    """Skins + featured bundle -> #daily-shop."""
     now = now or time.time()
     reset_at = int(now + store.seconds_remaining)
 
@@ -65,27 +66,28 @@ def build_payload(store: Store, now: float | None = None) -> dict:
             bundle_embed["image"] = {"url": b.icon}
         embeds.append(bundle_embed)
 
-    if store.accessories:
-        # Discord hard-caps a message at 10 embeds: keep room for the separator.
-        room = max(10 - len(embeds) - 1, 0)
-        accs = store.accessories[:room]
-        acc_reset = int(now + store.accessories_seconds_remaining)
-        separator = {
-            "title": "Accessories",
-            "description": f"Kingdom Credits · rotates <t:{acc_reset}:R>"
-            + (f" · wallet **{store.wallet_kc:,} KC**" if store.wallet_kc else ""),
+    return {"content": content, "embeds": embeds}
+
+
+def build_accessories_payload(store: Store, now: float | None = None) -> dict:
+    """Kingdom-Credit accessories (weekly refresh) -> #accessories-shop."""
+    now = now or time.time()
+    reset_at = int(now + store.accessories_seconds_remaining)
+
+    content = f"**Accessory store** · rotates <t:{reset_at}:R>" + (
+        f" · wallet **{store.wallet_kc:,} KC**" if store.wallet_kc else ""
+    )
+
+    embeds = []
+    for acc in store.accessories[:10]:
+        embed = {
+            "title": acc.name,
+            "description": f"**{acc.price:,} KC** · {acc.kind}",
             "color": 0xD4AF37,
         }
-        embeds.append(separator)
-        for acc in accs:
-            embed = {
-                "title": acc.name,
-                "description": f"**{acc.price:,} KC** · {acc.kind}",
-                "color": 0xD4AF37,
-            }
-            if acc.icon:
-                embed["image"] = {"url": acc.icon}
-            embeds.append(embed)
+        if acc.icon:
+            embed["image"] = {"url": acc.icon}
+        embeds.append(embed)
 
     return {"content": content, "embeds": embeds}
 
@@ -104,3 +106,31 @@ def post(payload: dict, token: str, channel_id: str) -> str:
     if resp.status_code >= 400:
         raise RuntimeError(f"discord returned {resp.status_code}: {resp.text[:300]}")
     return resp.json()["id"]
+
+
+def _headers(token: str) -> dict[str, str]:
+    return {
+        "Authorization": f"Bot {token}",
+        "Content-Type": "application/json",
+        "User-Agent": USER_AGENT,
+    }
+
+
+def rename_channel(token: str, channel_id: str, name: str) -> bool:
+    """PATCH a channel name, but only when it differs.
+
+    Discord allows ~2 renames / 10 min per channel; a 15-minute tick would burn
+    that budget if we PATCHed unconditionally. Returns True if it renamed.
+    """
+    with httpx.Client(timeout=30.0, headers=_headers(token)) as client:
+        current = client.get(f"{API}/channels/{channel_id}")
+        if current.status_code >= 400:
+            raise RuntimeError(f"discord GET channel {channel_id}: {current.status_code}")
+        if current.json().get("name") == name:
+            return False
+        resp = client.patch(f"{API}/channels/{channel_id}", json={"name": name})
+    if resp.status_code >= 400:
+        raise RuntimeError(
+            f"discord PATCH channel {channel_id}: {resp.status_code} {resp.text[:200]}"
+        )
+    return True

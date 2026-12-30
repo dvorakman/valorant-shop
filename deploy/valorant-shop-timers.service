@@ -1,0 +1,8 @@
+[Unit]
+Description=Valorant shop reset countdown -> locked voice channel names (oneshot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/ubuntu/valorant-shop/deploy/timers.sh

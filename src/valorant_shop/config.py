@@ -27,7 +27,17 @@ def _parse(path: Path) -> dict[str, str]:
 
 def load() -> dict[str, str]:
     values = _parse(ENV_PATH)
-    for key in ("RIOT_SSID", "RIOT_TDID", "DISCORD_BOT_TOKEN", "DISCORD_CHANNEL_ID"):
+    keys = (
+        "RIOT_SSID",
+        "RIOT_TDID",
+        "DISCORD_BOT_TOKEN",
+        "DISCORD_CHANNEL_ID",
+        "DISCORD_CHANNEL_DAILY",
+        "DISCORD_CHANNEL_ACCESSORIES",
+        "VOICE_CHANNEL_DAILY",
+        "VOICE_CHANNEL_ACCESSORIES",
+    )
+    for key in keys:
         if os.environ.get(key):
             values[key] = os.environ[key]
     return values

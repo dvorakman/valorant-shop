@@ -32,15 +32,27 @@ Grabbing `RIOT_SSID` (one time, desktop browser):
 
 ```sh
 uv run valorant-shop preview   # print the store, post nothing
-uv run valorant-shop post      # post embeds to DISCORD_CHANNEL_ID
+uv run valorant-shop post      # post to DISCORD_CHANNEL_DAILY + DISCORD_CHANNEL_ACCESSORIES
 uv run valorant-shop post --dry-run   # build embeds + print JSON, no network write
 uv run valorant-shop post --token-url "<pasted redirect URL>"   # one-shot, no cookie (3h token)
+uv run valorant-shop timers    # rename the locked voice channels to the time till reset
 ```
 
 Exit codes: 0 ok, 2 auth expired (needs a fresh `ssid`), 3 Riot/API error.
 
-`post` records the shop signature in `state.json` and refuses to double-post the same
-rotation unless `--force` is passed, so a re-run or double cron fire is harmless.
+`post` writes two messages: the daily skins + bundle to `DISCORD_CHANNEL_DAILY`, the
+Kingdom-Credit accessories to `DISCORD_CHANNEL_ACCESSORIES`. Each channel is deduped on
+its own signature in `state.json` (skins rotate daily, accessories weekly), so a re-run or
+double cron fire is harmless and the accessory channel only gets a message when the set
+actually changes. `--force` overrides. The same state stores each reset timestamp, which
+is what `timers` reads to rename `VOICE_CHANNEL_DAILY` / `VOICE_CHANNEL_ACCESSORIES`
+(`daily · 22h 39m`, `accessories · 6d 22h`).
+
+## Deploy (this box)
+
+- Cron: Hermes job `valorant-shop-daily`, `5 0 * * *` UTC -> `~/.hermes/scripts/valorant-shop.sh`.
+- Countdown: `deploy/valorant-shop-timers.{service,timer}`, copied to `~/.config/systemd/user/`,
+  `systemctl --user enable --now valorant-shop-timers.timer` (every 15 min, no Riot call).
 
 ## Tests
 

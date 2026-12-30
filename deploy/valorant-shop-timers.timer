@@ -1,0 +1,11 @@
+[Unit]
+Description=Update the Valorant shop countdown channel names every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+# Discord allows ~2 channel renames / 10 min; `valorant-shop timers` PATCHes
+# only when the rendered name actually changed, so 15m is comfortably inside.
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

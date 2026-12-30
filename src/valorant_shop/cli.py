@@ -22,29 +22,40 @@ EXIT_API = 3
 EXIT_DISCORD = 4
 
 
-def _signature(st: store.Store) -> str:
-    key = "|".join(sorted(f"{o.name}:{o.price}" for o in st.offers))
-    key += "#" + "|".join(sorted(f"{a.name}:{a.price}" for a in st.accessories))
+def _hash(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
-def _already_posted(sig: str) -> str | None:
+def signature_daily(st: store.Store) -> str:
+    return _hash("|".join(sorted(f"{o.name}:{o.price}" for o in st.offers)))
+
+
+def signature_accessories(st: store.Store) -> str:
+    return _hash("|".join(sorted(f"{a.name}:{a.price}" for a in st.accessories)))
+
+
+def load_state() -> dict:
     if not STATE_PATH.exists():
-        return None
+        return {}
     try:
         data = json.loads(STATE_PATH.read_text())
     except ValueError:
-        return None
-    if data.get("signature") == sig:
-        return data.get("message_id", "?")
-    return None
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
-def _record_post(sig: str, message_id: str) -> None:
+def save_state(state: dict) -> None:
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    STATE_PATH.write_text(
-        json.dumps({"signature": sig, "message_id": message_id, "posted_at": time.time()})
-    )
+    tmp = STATE_PATH.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=1))
+    tmp.replace(STATE_PATH)
+
+
+def already_posted(state: dict, key: str, sig: str) -> str | None:
+    entry = state.get(key) or {}
+    if entry.get("signature") == sig:
+        return entry.get("message_id", "?")
+    return None
 
 
 def fetch_store(token_url: str | None = None) -> store.Store:
@@ -77,33 +88,94 @@ def cmd_preview(args: argparse.Namespace) -> int:
 
 def cmd_post(args: argparse.Namespace) -> int:
     st = fetch_store(args.token_url)
-    payload = discord.build_payload(st)
+    now = time.time()
+    daily_payload = discord.build_daily_payload(st, now)
+    acc_payload = discord.build_accessories_payload(st, now)
 
     if args.dry_run:
-        print(json.dumps(payload, indent=2))
+        print(json.dumps({"daily": daily_payload, "accessories": acc_payload}, indent=2))
         return EXIT_OK
 
-    sig = _signature(st)
-    if not args.force:
-        existing = _already_posted(sig)
-        if existing:
-            print(f"already posted (message {existing}), skipping")
-            return EXIT_OK
-
     token = config.get("DISCORD_BOT_TOKEN")
-    channel = config.get("DISCORD_CHANNEL_ID")
-    try:
-        message_id = discord.post(payload, token, channel)
-    except httpx.HTTPError as exc:
-        print(f"discord network error: {exc}", file=sys.stderr)
-        return EXIT_DISCORD
-    except RuntimeError as exc:
-        print(f"discord error: {exc}", file=sys.stderr)
-        return EXIT_DISCORD
+    state = load_state()
+    exit_code = EXIT_OK
 
-    _record_post(sig, message_id)
-    print(f"posted to {channel} (message {message_id})")
-    return EXIT_OK
+    targets = [
+        (
+            "daily",
+            signature_daily(st),
+            daily_payload,
+            config.get("DISCORD_CHANNEL_DAILY"),
+            int(now + st.seconds_remaining),
+        ),
+        (
+            "accessories",
+            signature_accessories(st),
+            acc_payload,
+            config.get("DISCORD_CHANNEL_ACCESSORIES"),
+            int(now + st.accessories_seconds_remaining),
+        ),
+    ]
+
+    for key, sig, payload, channel, reset_at in targets:
+        if key == "accessories" and not st.accessories:
+            continue
+        if not args.force:
+            existing = already_posted(state, key, sig)
+            if existing:
+                print(f"{key}: already posted (message {existing}), skipping")
+                continue
+        try:
+            message_id = discord.post(payload, token, channel)
+        except (httpx.HTTPError, RuntimeError) as exc:
+            print(f"{key}: discord error: {exc}", file=sys.stderr)
+            exit_code = EXIT_DISCORD
+            continue
+        state[key] = {"signature": sig, "message_id": message_id, "reset_at": reset_at}
+        save_state(state)
+        print(f"{key}: posted to {channel} (message {message_id})")
+
+    return exit_code
+
+
+def _remaining(seconds: float) -> str:
+    seconds = max(int(seconds), 0)
+    if seconds == 0:
+        return "resetting…"
+    days, rest = divmod(seconds, 86400)
+    hours, minutes = divmod(rest // 60, 60)
+    if days:
+        return f"{days}d {hours}h"
+    if hours:
+        return f"{hours}h {minutes}m"
+    return f"{minutes}m"
+
+
+def cmd_timers(args: argparse.Namespace) -> int:
+    """Rename the two locked voice channels to the time left before each reset."""
+    state = load_state()
+    token = config.get("DISCORD_BOT_TOKEN")
+    now = time.time()
+    exit_code = EXIT_OK
+
+    targets = [
+        ("daily", "VOICE_CHANNEL_DAILY", "daily"),
+        ("accessories", "VOICE_CHANNEL_ACCESSORIES", "accessories"),
+    ]
+    for key, cfg_key, prefix in targets:
+        reset_at = (state.get(key) or {}).get("reset_at")
+        if not reset_at:
+            print(f"{key}: no reset_at in state, skipping", file=sys.stderr)
+            continue
+        name = f"{prefix} · {_remaining(reset_at - now)}"
+        try:
+            changed = discord.rename_channel(token, config.get(cfg_key), name)
+        except (httpx.HTTPError, RuntimeError) as exc:
+            print(f"{key}: rename failed: {exc}", file=sys.stderr)
+            exit_code = EXIT_DISCORD
+            continue
+        print(f"{key}: {'renamed to' if changed else 'unchanged'} {name!r}")
+    return exit_code
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -125,6 +197,10 @@ def main(argv: list[str] | None = None) -> int:
     post_parser.add_argument("--dry-run", action="store_true", help="print payload JSON only")
     post_parser.add_argument("--force", action="store_true", help="post even if already posted")
     post_parser.set_defaults(func=cmd_post)
+
+    sub.add_parser(
+        "timers", help="rename the locked voice channels to the time left before reset"
+    ).set_defaults(func=cmd_timers)
 
     args = parser.parse_args(argv)
 

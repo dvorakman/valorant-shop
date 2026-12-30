@@ -70,7 +70,7 @@ def test_parse_store_bundle_totals():
 
 def test_build_payload_has_embed_per_offer_plus_bundle():
     st = parse_store(STORE, ASSETS, wallet=(500, 10))
-    payload = discord.build_payload(st, now=1_700_000_000)
+    payload = discord.build_daily_payload(st, now=1_700_000_000)
     assert "wallet **500 VP**" in payload["content"]
     assert len(payload["embeds"]) == 2
     first = payload["embeds"][0]
@@ -172,7 +172,27 @@ def test_parse_accessories_resolves_cards_and_buddies():
     st = parse_store(raw, ACC_ASSETS, (0, 0, 4979))
     assert st.wallet_kc == 4979
     assert st.accessories_seconds_remaining == 600000
-    payload = discord.build_payload(st, now=1_700_000_000)
+    payload = discord.build_accessories_payload(st, now=1_700_000_000)
     titles = [e["title"] for e in payload["embeds"]]
-    assert titles == ["Accessories", "Aquatica Card", "Dragon Gate Buddy"]
-    assert "4,979 KC" in payload["embeds"][0]["description"]
+    assert titles == ["Aquatica Card", "Dragon Gate Buddy"]
+    assert "4,979 KC" in payload["content"]
+    assert payload["embeds"][0]["description"] == "**4,500 KC** · Player Card"
+
+
+def test_remaining_formats_days_and_hours():
+    from valorant_shop.cli import _remaining
+
+    assert _remaining(6 * 86400 + 22 * 3600) == "6d 22h"
+    assert _remaining(23 * 3600 + 45 * 60) == "23h 45m"
+    assert _remaining(59 * 60) == "59m"
+    assert _remaining(0) == "resetting…"
+    assert _remaining(-120) == "resetting…"
+
+
+def test_already_posted_is_per_channel():
+    from valorant_shop.cli import already_posted
+
+    state = {"daily": {"signature": "aaa", "message_id": "1"}}
+    assert already_posted(state, "daily", "aaa") == "1"
+    assert already_posted(state, "daily", "bbb") is None
+    assert already_posted(state, "accessories", "aaa") is None
