@@ -36,6 +36,8 @@ def load() -> dict[str, str]:
         "DISCORD_CHANNEL_ACCESSORIES",
         "VOICE_CHANNEL_DAILY",
         "VOICE_CHANNEL_ACCESSORIES",
+        "WATCH_SKINS",
+        "WATCH_MENTION",
     )
     for key in keys:
         if os.environ.get(key):

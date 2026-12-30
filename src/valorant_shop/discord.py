@@ -92,6 +92,23 @@ def build_accessories_payload(store: Store, now: float | None = None) -> dict:
     return {"content": content, "embeds": embeds}
 
 
+def build_watch_payload(hits, mention: str = "") -> dict:
+    """Alert for watchlist hits: one embed per matched skin/gun."""
+    names = ", ".join(h.name for h in hits)
+    content = (f"{mention} " if mention else "") + f"**Watchlist hit** — {names} is in your shop"
+    embeds = []
+    for hit in hits:
+        embed = {
+            "title": hit.name,
+            "description": f"{hit.detail} · {hit.where}",
+            "color": _color(hit.color, 0xFF4655),
+        }
+        if hit.icon:
+            embed["image"] = {"url": hit.icon}
+        embeds.append(embed)
+    return {"content": content[:2000], "embeds": embeds[:10]}
+
+
 def post(payload: dict, token: str, channel_id: str) -> str:
     with httpx.Client(timeout=30.0) as client:
         resp = client.post(

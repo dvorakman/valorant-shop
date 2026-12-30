@@ -11,7 +11,7 @@ from pathlib import Path
 
 import httpx
 
-from . import assets, config, discord, riot, store
+from . import assets, config, discord, riot, store, watch
 
 STATE_PATH = Path.home() / ".cache" / "valorant-shop" / "state.json"
 
@@ -134,6 +134,29 @@ def cmd_post(args: argparse.Namespace) -> int:
         state[key] = {"signature": sig, "message_id": message_id, "reset_at": reset_at}
         save_state(state)
         print(f"{key}: posted to {channel} (message {message_id})")
+
+    terms = watch.parse_terms(config.get("WATCH_SKINS", required=False))
+    hits = watch.find_hits(st, terms)
+    if hits:
+        reset_at = int(now + st.seconds_remaining)
+        seen = state.get("watch") or {}
+        fresh = [h for h in hits if seen.get(h.name) != reset_at]
+        if fresh or args.force:
+            payload = discord.build_watch_payload(
+                fresh or hits, config.get("WATCH_MENTION", required=False)
+            )
+            try:
+                message_id = discord.post(
+                    payload, token, config.get("DISCORD_CHANNEL_DAILY")
+                )
+            except (httpx.HTTPError, RuntimeError) as exc:
+                print(f"watch: discord error: {exc}", file=sys.stderr)
+                exit_code = EXIT_DISCORD
+            else:
+                state["watch"] = {**seen, **{h.name: reset_at for h in (fresh or hits)}}
+                save_state(state)
+                print(f"watch: alerted for {', '.join(h.name for h in fresh or hits)} "
+                      f"(message {message_id})")
 
     return exit_code
 
