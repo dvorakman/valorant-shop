@@ -1,4 +1,6 @@
-from valorant_shop import assets, config, discord
+import httpx
+
+from valorant_shop import assets, config, discord, riot
 from valorant_shop.store import parse_offer, parse_store
 
 ASSETS = assets.Assets(
@@ -85,6 +87,19 @@ def test_color_fallback_on_garbage():
 def test_color_masks_alpha_channel():
     # valorant-api highlight colors are ARGB; Discord rejects anything > 0xFFFFFF
     assert discord._color("f5a0a0b3") == 0xA0A0B3
+
+
+def test_set_cookie_reads_rotated_value_from_headers():
+    r = httpx.Response(
+        200,
+        headers=[
+            ("set-cookie", "ssid=old; Path=/; HttpOnly"),
+            ("set-cookie", "ssid=new; Path=/; HttpOnly"),
+        ],
+    )
+    assert riot._set_cookie(r, "ssid", "sent") == "new"
+    assert riot._set_cookie(httpx.Response(200), "ssid", "sent") == "sent"
+    assert riot._set_cookie(httpx.Response(200), "tdid") == ""
 
 
 def test_env_set_value_roundtrip(tmp_path, monkeypatch):

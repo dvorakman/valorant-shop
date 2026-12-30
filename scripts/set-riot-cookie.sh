@@ -104,7 +104,14 @@ echo "saved: ssid=${#SSID} chars, tdid=${#TDID} chars -> $ENV_FILE (mode 600, ba
 if [ "$VERIFY" -eq 1 ]; then
   echo "--- verifying with a live fetch ---"
   cd "$REPO_DIR"
-  if uv run valorant-shop preview; then
+  UV="$(command -v uv || true)"
+  if [ -z "$UV" ] && [ -x "$HOME/.hermes/bin/uv" ]; then UV="$HOME/.hermes/bin/uv"; fi
+  if [ -z "$UV" ]; then
+    echo "note: uv not on PATH; cookie saved, skipped the live check" >&2
+    echo "      run it yourself: \$HOME/.hermes/bin/uv run valorant-shop preview" >&2
+    exit 0
+  fi
+  if "$UV" run valorant-shop preview; then
     echo "OK: cookie works; the daily cron at 00:05 UTC will post to #valorant-shop"
   else
     rc=$?

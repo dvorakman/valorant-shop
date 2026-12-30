@@ -108,9 +108,12 @@ def reauth(
         if not access_token:
             raise RiotError(f"no access_token in auth response: {uri[:120]}")
 
-        new_cookies = {"ssid": client.cookies.get("ssid") or ssid}
-        if client.cookies.get("tdid"):
-            new_cookies["tdid"] = client.cookies["tdid"]
+        # Riot re-sets ssid on reauth; read Set-Cookie headers directly because httpx
+        # raises CookieConflict when the jar holds both the sent and the new ssid.
+        new_cookies = {"ssid": _set_cookie(resp, "ssid", ssid)}
+        rotated_tdid = _set_cookie(resp, "tdid", "")
+        if rotated_tdid:
+            new_cookies["tdid"] = rotated_tdid
 
         auth = _downstream(client, access_token, id_token, client_version)
 
@@ -177,6 +180,18 @@ def auth_from_url(url: str, client_version: str | None = None) -> Auth:
     }
     with httpx.Client(timeout=TIMEOUT, headers=headers) as client:
         return _downstream(client, access_token, id_token, client_version)
+
+
+def _set_cookie(resp: httpx.Response, name: str, fallback: str = "") -> str:
+    """Value of `name` from the response's Set-Cookie headers (last one wins)."""
+    value = fallback
+    lowered = name.lower()
+    for header in resp.headers.get_list("set-cookie"):
+        pair = header.split(";", 1)[0]
+        key, _, val = pair.partition("=")
+        if key.strip().lower() == lowered and val.strip():
+            value = val.strip()
+    return value
 
 
 def persist_cookies(new_cookies: dict[str, str]) -> bool:
