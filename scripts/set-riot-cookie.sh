@@ -6,6 +6,7 @@
 #   scripts/set-riot-cookie.sh <ssid> [tdid]   # args
 #   RIOT_SSID=... RIOT_TDID=... scripts/set-riot-cookie.sh
 #   scripts/set-riot-cookie.sh --no-verify     # skip the preview run
+#   scripts/set-riot-cookie.sh --show          # prompt with input visible (paste feedback)
 #
 # Where the values come from: log in at the authorize URL in a desktop browser, then
 # DevTools -> Application -> Cookies -> https://auth.riotgames.com -> copy `ssid`
@@ -16,12 +17,14 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="$REPO_DIR/.env"
 VERIFY=1
+SHOW=0
 SSID="${RIOT_SSID:-}"
 TDID="${RIOT_TDID:-}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-verify) VERIFY=0 ;;
+    --show) SHOW=1 ;;
     -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     *)
       if [ -z "$SSID" ]; then SSID="$1"; elif [ -z "$TDID" ]; then TDID="$1"; fi
@@ -40,7 +43,11 @@ if [ -z "$SSID" ]; then
     echo "error: no tty for prompts; pass the ssid as an argument or RIOT_SSID=" >&2
     exit 1
   fi
-  read -rsp "ssid: " SSID; echo
+  if [ "$SHOW" -eq 1 ]; then
+    read -rp "ssid: " SSID
+  else
+    read -rsp "ssid: " SSID; echo "  (hidden — paste works, press Enter)" >&2
+  fi
   read -rp  "tdid (blank if none): " TDID
 fi
 
