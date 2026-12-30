@@ -1,0 +1,43 @@
+# valorant-shop
+
+Posts your daily Valorant store to Discord as embeds. Headless, no web UI.
+
+Auth is a Riot `ssid` cookie -> `POST /api/v1/authorization` reauth, so no interactive login
+is needed while the cookie is alive. Riot rotates `ssid` on every reauth; the new value is
+written back to `.env`, so a daily cron keeps the session alive indefinitely.
+
+## Setup
+
+```sh
+uv sync
+cp .env.example .env && chmod 600 .env   # fill RIOT_SSID, DISCORD_BOT_TOKEN
+```
+
+Grabbing `RIOT_SSID` (one time, desktop browser):
+
+1. Open <https://auth.riotgames.com/authorize?redirect_uri=http%3A%2F%2Flocalhost%2Fredirect&client_id=riot-client&response_type=token%20id_token&nonce=1&scope=openid%20link%20ban%20lol_region%20account&prompt=login>
+   and sign in. Landing on "can't reach localhost" is expected.
+2. DevTools -> Application -> Cookies -> `https://auth.riotgames.com` -> copy `ssid`.
+3. Paste into `.env` as `RIOT_SSID`.
+
+## Use
+
+```sh
+uv run valorant-shop preview   # print the store, post nothing
+uv run valorant-shop post      # post embeds to DISCORD_CHANNEL_ID
+uv run valorant-shop post --dry-run   # build embeds + print JSON, no network write
+```
+
+Exit codes: 0 ok, 2 auth expired (needs a fresh `ssid`), 3 Riot/API error.
+
+## Tests
+
+```sh
+uv run pytest -q && uv run ruff check .
+```
+
+## Notes
+
+- Uses Riot's unofficial storefront endpoint (`pd.{shard}.a.pvp.net`) with your session token.
+  Read-only, once a day. Not sanctioned by Riot; small ToS risk, same as any shop checker.
+- Asset data (names, art, prices, client version) comes from <https://valorant-api.com>.

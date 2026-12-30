@@ -1,0 +1,84 @@
+"""Discord embed building + posting."""
+
+from __future__ import annotations
+
+import json
+import time
+
+import httpx
+
+from .store import Store
+
+API = "https://discord.com/api/v10"
+USER_AGENT = "DiscordBot (https://github.com/dvorakman/valorant-shop, 0.1)"
+
+
+def _color(hex_color: str, default: int = 0x2B2D31) -> int:
+    try:
+        return int(hex_color.lstrip("#"), 16)
+    except (ValueError, AttributeError):
+        return default
+
+
+def _duration(seconds: int) -> str:
+    seconds = max(int(seconds), 0)
+    hours, minutes = divmod(seconds // 60, 60)
+    days, hours = divmod(hours, 24)
+    if days:
+        return f"{days}d {hours}h"
+    return f"{hours}h {minutes}m"
+
+
+def build_payload(store: Store, now: float | None = None) -> dict:
+    now = now or time.time()
+    reset_at = int(now + store.seconds_remaining)
+
+    content = (
+        f"**Daily shop** · rotates <t:{reset_at}:R>"
+        + (f" · wallet **{store.wallet_vp:,} VP**" if store.wallet_vp else "")
+    )
+
+    embeds = []
+    for offer in store.offers:
+        embed = {
+            "title": offer.name,
+            "description": f"**{offer.price:,} VP**"
+            + (f" · {offer.tier_name}" if offer.tier_name else ""),
+            "color": _color(offer.tier_color),
+        }
+        if offer.icon:
+            embed["image"] = {"url": offer.icon}
+        embeds.append(embed)
+
+    if store.bundle:
+        b = store.bundle
+        price_line = f"**{b.total_discounted:,} VP**"
+        if b.total_base and b.total_base != b.total_discounted:
+            price_line += f" ~~{b.total_base:,}~~"
+        description = f"{price_line} · refreshes in {_duration(b.seconds_remaining)}"
+        if b.items:
+            description += f"\n{', '.join(b.items[:12])}"
+            if len(b.items) > 12:
+                description += f" +{len(b.items) - 12} more"
+        bundle_embed = {"title": f"Bundle: {b.name}", "description": description}
+        if b.icon:
+            bundle_embed["image"] = {"url": b.icon}
+        embeds.append(bundle_embed)
+
+    return {"content": content, "embeds": embeds}
+
+
+def post(payload: dict, token: str, channel_id: str) -> str:
+    with httpx.Client(timeout=30.0) as client:
+        resp = client.post(
+            f"{API}/channels/{channel_id}/messages",
+            headers={
+                "Authorization": f"Bot {token}",
+                "Content-Type": "application/json",
+                "User-Agent": USER_AGENT,
+            },
+            content=json.dumps(payload),
+        )
+    if resp.status_code >= 400:
+        raise RuntimeError(f"discord returned {resp.status_code}: {resp.text[:300]}")
+    return resp.json()["id"]
