@@ -54,6 +54,14 @@ is what `timers` reads to rename `VOICE_CHANNEL_DAILY` / `VOICE_CHANNEL_ACCESSOR
 - Countdown: `deploy/valorant-shop-timers.{service,timer}`, copied to `~/.config/systemd/user/`,
   `systemctl --user enable --now valorant-shop-timers.timer` (every 15 min, no Riot call).
 
+## Watchlist
+
+Set `WATCH_SKINS` in `.env` to comma-separated substrings (case-insensitive) of skin, bundle or
+accessory names. After the normal post, `post` checks the current store and, on a hit, sends a
+separate alert message to `DISCORD_CHANNEL_DAILY` (one embed per hit, ping `WATCH_MENTION` if set —
+a Discord user id like `<@123...>`). Alerts dedupe per store reset, so a watched skin sitting in
+the shop alerts once per rotation, not once per cron run.
+
 ## Tests
 
 ```sh
