@@ -14,8 +14,9 @@ USER_AGENT = "DiscordBot (https://github.com/dvorakman/valorant-shop, 0.1)"
 
 
 def _color(hex_color: str, default: int = 0x2B2D31) -> int:
+    """Discord colors are 24-bit; valorant-api highlight colors carry an alpha channel."""
     try:
-        return int(hex_color.lstrip("#"), 16)
+        return int(hex_color.lstrip("#"), 16) & 0xFFFFFF
     except (ValueError, AttributeError):
         return default
 

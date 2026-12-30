@@ -29,9 +29,13 @@ Grabbing `RIOT_SSID` (one time, desktop browser):
 uv run valorant-shop preview   # print the store, post nothing
 uv run valorant-shop post      # post embeds to DISCORD_CHANNEL_ID
 uv run valorant-shop post --dry-run   # build embeds + print JSON, no network write
+uv run valorant-shop post --token-url "<pasted redirect URL>"   # one-shot, no cookie (3h token)
 ```
 
 Exit codes: 0 ok, 2 auth expired (needs a fresh `ssid`), 3 Riot/API error.
+
+`post` records the shop signature in `state.json` and refuses to double-post the same
+rotation unless `--force` is passed, so a re-run or double cron fire is harmless.
 
 ## Tests
 

@@ -82,6 +82,11 @@ def test_color_fallback_on_garbage():
     assert discord._color("") == 0x2B2D31
 
 
+def test_color_masks_alpha_channel():
+    # valorant-api highlight colors are ARGB; Discord rejects anything > 0xFFFFFF
+    assert discord._color("f5a0a0b3") == 0xA0A0B3
+
+
 def test_env_set_value_roundtrip(tmp_path, monkeypatch):
     env = tmp_path / ".env"
     env.write_text("# comment\nRIOT_SSID=old\nDISCORD_CHANNEL_ID=123\n")

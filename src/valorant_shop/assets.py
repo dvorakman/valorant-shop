@@ -11,6 +11,7 @@ import httpx
 BASE_URL = "https://valorant-api.com/v1"
 CACHE_PATH = Path.home() / ".cache" / "valorant-shop" / "assets.json"
 CACHE_TTL = 12 * 3600
+CACHE_VERSION = 2
 
 CLIENT_PLATFORM = (
     "ew0KCSJwbGF0Zm9ybVR5cGUiOiAiUEMiLA0KCSJwbGF0Zm9ybU9TIjogIldpbmRvd3MiLA0KCSJwbGF0"
@@ -54,16 +55,24 @@ def _fetch() -> dict:
     levels: dict[str, str] = {}
     for skin in skins:
         uuid = skin["uuid"].lower()
+        icon = skin.get("displayIcon") or ""
+        if not icon:
+            chromas = skin.get("chromas") or []
+            icon = chromas[0].get("fullRender", "") if chromas else ""
+        if not icon:
+            levels = skin.get("levels") or []
+            icon = levels[0].get("displayIcon", "") if levels else ""
         out_skins[uuid] = {
             "uuid": uuid,
             "displayName": skin.get("displayName") or "",
-            "displayIcon": skin.get("displayIcon") or "",
+            "displayIcon": icon,
             "contentTierUuid": (skin.get("contentTierUuid") or "").lower(),
         }
         for level in skin.get("levels") or []:
             levels[level["uuid"].lower()] = uuid
 
     return {
+        "version": CACHE_VERSION,
         "fetched_at": time.time(),
         "client_version": version.get("riotClientVersion", ""),
         "skins": out_skins,
@@ -90,7 +99,8 @@ def load(force: bool = False) -> Assets:
     if not force and CACHE_PATH.exists():
         try:
             cached = json.loads(CACHE_PATH.read_text())
-            if time.time() - cached.get("fetched_at", 0) < CACHE_TTL:
+            fresh = time.time() - cached.get("fetched_at", 0) < CACHE_TTL
+            if cached.get("version") == CACHE_VERSION and fresh:
                 return Assets(cached)
         except (ValueError, KeyError):
             pass
