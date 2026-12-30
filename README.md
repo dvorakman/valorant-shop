@@ -2,6 +2,11 @@
 
 Posts your daily Valorant store to Discord as embeds. Headless, no web UI.
 
+One message per day: 4 daily skin offers (tier-coloured, with art + price), the featured
+bundle, and the Kingdom-Credit accessory store (player cards + gun buddies, which rotate
+weekly) plus your VP/KC balances. Discord caps a message at 10 embeds, so accessories are
+trimmed to fit.
+
 Auth is a Riot `ssid` cookie -> `POST /api/v1/authorization` reauth, so no interactive login
 is needed while the cookie is alive. Riot rotates `ssid` on every reauth; the new value is
 written back to `.env`, so a daily cron keeps the session alive indefinitely.

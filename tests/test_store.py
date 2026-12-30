@@ -1,6 +1,7 @@
 import httpx
 
 from valorant_shop import assets, config, discord, riot
+from valorant_shop import store as store_mod
 from valorant_shop.store import parse_offer, parse_store
 
 ASSETS = assets.Assets(
@@ -112,3 +113,66 @@ def test_env_set_value_roundtrip(tmp_path, monkeypatch):
     assert "# comment" in text
     assert text.index("RIOT_SSID") < text.index("DISCORD_CHANNEL_ID")
     assert oct(env.stat().st_mode)[-3:] == "600"
+
+
+ACC_ASSETS = assets.Assets(
+    {
+        "client_version": "release-13.11-shipping-8-6022148",
+        "fetched_at": 0,
+        "skins": {},
+        "levels": {},
+        "tiers": {},
+        "bundles": {},
+        "playercards": {
+            "card-uu": {
+                "kind": "Player Card",
+                "displayName": "Aquatica Card",
+                "displayIcon": "https://media.valorant-api.com/playercards/card-uu/displayicon.png",
+            }
+        },
+        "buddy_levels": {
+            "buddy-level-uu": {
+                "kind": "Gun Buddy",
+                "displayName": "Dragon Gate Buddy",
+                "displayIcon": "https://media.valorant-api.com/buddylevels/buddy-level-uu/displayicon.png",
+            }
+        },
+    }
+)
+
+
+def test_parse_accessories_resolves_cards_and_buddies():
+    raw = {
+        "AccessoryStore": {
+            "AccessoryStoreOffers": [
+                {
+                    "Offer": {
+                        "OfferID": "offer-1",
+                        "Cost": {store_mod.KC_CURRENCY: 4500},
+                        "Rewards": [{"ItemID": "card-uu", "Quantity": 1}],
+                    }
+                },
+                {
+                    "Offer": {
+                        "OfferID": "offer-2",
+                        "Cost": {store_mod.KC_CURRENCY: 5500},
+                        "Rewards": [{"ItemID": "buddy-level-uu", "Quantity": 2}],
+                    }
+                },
+            ],
+            "AccessoryStoreRemainingDurationInSeconds": 600000,
+        }
+    }
+    accs = store_mod.parse_accessories(raw, ACC_ASSETS)
+    assert [a.name for a in accs] == ["Aquatica Card", "Dragon Gate Buddy"]
+    assert [a.kind for a in accs] == ["Player Card", "Gun Buddy"]
+    assert [a.price for a in accs] == [4500, 5500]
+    assert accs[0].icon.endswith("playercards/card-uu/displayicon.png")
+
+    st = parse_store(raw, ACC_ASSETS, (0, 0, 4979))
+    assert st.wallet_kc == 4979
+    assert st.accessories_seconds_remaining == 600000
+    payload = discord.build_payload(st, now=1_700_000_000)
+    titles = [e["title"] for e in payload["embeds"]]
+    assert titles == ["Accessories", "Aquatica Card", "Dragon Gate Buddy"]
+    assert "4,979 KC" in payload["embeds"][0]["description"]

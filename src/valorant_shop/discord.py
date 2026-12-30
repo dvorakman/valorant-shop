@@ -65,6 +65,28 @@ def build_payload(store: Store, now: float | None = None) -> dict:
             bundle_embed["image"] = {"url": b.icon}
         embeds.append(bundle_embed)
 
+    if store.accessories:
+        # Discord hard-caps a message at 10 embeds: keep room for the separator.
+        room = max(10 - len(embeds) - 1, 0)
+        accs = store.accessories[:room]
+        acc_reset = int(now + store.accessories_seconds_remaining)
+        separator = {
+            "title": "Accessories",
+            "description": f"Kingdom Credits · rotates <t:{acc_reset}:R>"
+            + (f" · wallet **{store.wallet_kc:,} KC**" if store.wallet_kc else ""),
+            "color": 0xD4AF37,
+        }
+        embeds.append(separator)
+        for acc in accs:
+            embed = {
+                "title": acc.name,
+                "description": f"**{acc.price:,} KC** · {acc.kind}",
+                "color": 0xD4AF37,
+            }
+            if acc.icon:
+                embed["image"] = {"url": acc.icon}
+            embeds.append(embed)
+
     return {"content": content, "embeds": embeds}
 
 

@@ -24,6 +24,7 @@ EXIT_DISCORD = 4
 
 def _signature(st: store.Store) -> str:
     key = "|".join(sorted(f"{o.name}:{o.price}" for o in st.offers))
+    key += "#" + "|".join(sorted(f"{a.name}:{a.price}" for a in st.accessories))
     return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
@@ -61,12 +62,16 @@ def fetch_store(token_url: str | None = None) -> store.Store:
 
 def cmd_preview(args: argparse.Namespace) -> int:
     st = fetch_store(args.token_url)
-    print(f"wallet: {st.wallet_vp:,} VP / {st.wallet_radianite:,} RP")
+    print(f"wallet: {st.wallet_vp:,} VP / {st.wallet_radianite:,} RP / {st.wallet_kc:,} KC")
     print(f"rotates in: {st.seconds_remaining // 60} min")
     for o in st.offers:
         print(f"  - {o.name} — {o.price:,} VP ({o.tier_name})")
     if st.bundle:
         print(f"bundle: {st.bundle.name} — {st.bundle.total_discounted:,} VP")
+    if st.accessories:
+        print(f"accessories (rotates in {st.accessories_seconds_remaining // 3600} h):")
+        for a in st.accessories:
+            print(f"  - {a.name} — {a.price:,} KC ({a.kind})")
     return EXIT_OK
 
 
