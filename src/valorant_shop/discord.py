@@ -33,9 +33,8 @@ def build_payload(store: Store, now: float | None = None) -> dict:
     now = now or time.time()
     reset_at = int(now + store.seconds_remaining)
 
-    content = (
-        f"**Daily shop** · rotates <t:{reset_at}:R>"
-        + (f" · wallet **{store.wallet_vp:,} VP**" if store.wallet_vp else "")
+    content = f"**Daily shop** · rotates <t:{reset_at}:R>" + (
+        f" · wallet **{store.wallet_vp:,} VP**" if store.wallet_vp else ""
     )
 
     embeds = []

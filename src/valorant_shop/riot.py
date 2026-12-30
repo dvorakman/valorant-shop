@@ -54,7 +54,9 @@ def _user_agent(client_version: str | None = None) -> str:
     return f"RiotClient/{version} rso-auth (Windows;10;;Professional, x64)"
 
 
-def reauth(ssid: str, tdid: str = "", client_version: str | None = None) -> tuple[Auth, dict[str, str]]:
+def reauth(
+    ssid: str, tdid: str = "", client_version: str | None = None
+) -> tuple[Auth, dict[str, str]]:
     """Exchange the ssid cookie for access/entitlement tokens.
 
     Returns (auth, new_cookies). Raises AuthExpired when Riot rejects the cookie.
@@ -110,38 +112,71 @@ def reauth(ssid: str, tdid: str = "", client_version: str | None = None) -> tupl
         if client.cookies.get("tdid"):
             new_cookies["tdid"] = client.cookies["tdid"]
 
-        auth_headers = {
-            "User-Agent": _user_agent(client_version),
-            "Authorization": f"Bearer {access_token}",
-            "Content-Type": "application/json",
-        }
+        auth = _downstream(client, access_token, id_token, client_version)
 
-        ent = client.post(ENTITLEMENTS_URL, headers=auth_headers, json={})
-        if ent.status_code == 429:
-            raise RiotError("rate limited by Riot entitlements (429)")
-        if ent.status_code >= 400:
-            raise RiotError(f"entitlements returned {ent.status_code}: {ent.text[:200]}")
-        entitlements = ent.json().get("entitlements_token", "")
-        if not entitlements:
-            raise RiotError("no entitlements_token in response")
+    return auth, new_cookies
 
-        info = client.get(USERINFO_URL, headers=auth_headers)
-        if info.status_code >= 400:
-            raise RiotError(f"userinfo returned {info.status_code}")
-        puuid = info.json().get("sub", "")
-        if not puuid:
-            raise AuthExpired("userinfo has no sub (session not valid for an account)")
 
-        geo = client.put(GEO_URL, headers=auth_headers, json={"id_token": id_token})
-        region = "na"
-        if geo.status_code < 400:
-            region = geo.json().get("affinities", {}).get("live", "na")
-        shard = SHARDS.get(region, "na")
+def _downstream(
+    client: httpx.Client, access_token: str, id_token: str, client_version: str | None
+) -> Auth:
+    """Resolve entitlements, puuid and region/shard for a token pair."""
+    auth_headers = {
+        "User-Agent": _user_agent(client_version),
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json",
+    }
 
-    return (
-        Auth(access_token, id_token, entitlements, puuid, shard, region),
-        new_cookies,
-    )
+    ent = client.post(ENTITLEMENTS_URL, headers=auth_headers, json={})
+    if ent.status_code == 429:
+        raise RiotError("rate limited by Riot entitlements (429)")
+    if ent.status_code == 401:
+        raise AuthExpired("access_token rejected by entitlements (401)")
+    if ent.status_code >= 400:
+        raise RiotError(f"entitlements returned {ent.status_code}: {ent.text[:200]}")
+    entitlements = ent.json().get("entitlements_token", "")
+    if not entitlements:
+        raise RiotError("no entitlements_token in response")
+
+    info = client.get(USERINFO_URL, headers=auth_headers)
+    if info.status_code >= 400:
+        raise RiotError(f"userinfo returned {info.status_code}")
+    puuid = info.json().get("sub", "")
+    if not puuid:
+        raise AuthExpired("userinfo has no sub (session not valid for an account)")
+
+    geo = client.put(GEO_URL, headers=auth_headers, json={"id_token": id_token})
+    region = "na"
+    if geo.status_code < 400:
+        region = geo.json().get("affinities", {}).get("live", "na")
+    shard = SHARDS.get(region, "na")
+
+    return Auth(access_token, id_token, entitlements, puuid, shard, region)
+
+
+def auth_from_url(url: str, client_version: str | None = None) -> Auth:
+    """One-shot auth from a pasted Riot redirect URL (works from a phone, 3h validity).
+
+    The URL looks like http://localhost/redirect#access_token=...&id_token=...
+    """
+    parsed = urlparse(url.strip())
+    fragment = parsed.fragment or parsed.query
+    if not fragment:
+        raise AuthExpired("no tokens in that URL (paste everything after the # too)")
+    params = parse_qs(fragment)
+    access_token = params.get("access_token", [""])[0]
+    id_token = params.get("id_token", [""])[0]
+    if not access_token:
+        raise AuthExpired("no access_token in that URL")
+
+    headers = {
+        "User-Agent": _user_agent(client_version),
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "Cache-Control": "no-cache",
+    }
+    with httpx.Client(timeout=TIMEOUT, headers=headers) as client:
+        return _downstream(client, access_token, id_token, client_version)
 
 
 def persist_cookies(new_cookies: dict[str, str]) -> bool:

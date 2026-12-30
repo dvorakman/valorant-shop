@@ -46,18 +46,21 @@ def _record_post(sig: str, message_id: str) -> None:
     )
 
 
-def fetch_store() -> store.Store:
+def fetch_store(token_url: str | None = None) -> store.Store:
     a = assets.load()
-    auth, rotated = riot.session_from_env(client_version=a.client_version)
-    if rotated:
-        print("note: ssid rotated, .env updated", file=sys.stderr)
+    if token_url:
+        auth = riot.auth_from_url(token_url, client_version=a.client_version)
+    else:
+        auth, rotated = riot.session_from_env(client_version=a.client_version)
+        if rotated:
+            print("note: ssid rotated, .env updated", file=sys.stderr)
     raw = store.fetch_raw(auth, a)
     wallet = store.fetch_wallet(auth, a)
     return store.parse_store(raw, a, wallet)
 
 
-def cmd_preview(_: argparse.Namespace) -> int:
-    st = fetch_store()
+def cmd_preview(args: argparse.Namespace) -> int:
+    st = fetch_store(args.token_url)
     print(f"wallet: {st.wallet_vp:,} VP / {st.wallet_radianite:,} RP")
     print(f"rotates in: {st.seconds_remaining // 60} min")
     for o in st.offers:
@@ -68,7 +71,7 @@ def cmd_preview(_: argparse.Namespace) -> int:
 
 
 def cmd_post(args: argparse.Namespace) -> int:
-    st = fetch_store()
+    st = fetch_store(args.token_url)
     payload = discord.build_payload(st)
 
     if args.dry_run:
@@ -102,9 +105,18 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="valorant-shop", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("preview", help="print the store, post nothing").set_defaults(func=cmd_preview)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument(
+        "--token-url",
+        default=None,
+        help="paste a Riot redirect URL instead of using the ssid cookie (3h token, no rotation)",
+    )
 
-    post_parser = sub.add_parser("post", help="post embeds to Discord")
+    sub.add_parser("preview", parents=[common], help="print the store, post nothing").set_defaults(
+        func=cmd_preview
+    )
+
+    post_parser = sub.add_parser("post", parents=[common], help="post embeds to Discord")
     post_parser.add_argument("--dry-run", action="store_true", help="print payload JSON only")
     post_parser.add_argument("--force", action="store_true", help="post even if already posted")
     post_parser.set_defaults(func=cmd_post)
@@ -114,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return args.func(args)
     except riot.AuthExpired as exc:
-        print(f"AUTH EXPIRED: {exc} — need a fresh RIOT_SSID", file=sys.stderr)
+        print(f"AUTH EXPIRED: {exc} — need a fresh RIOT_SSID (or --token-url)", file=sys.stderr)
         return EXIT_AUTH
     except riot.RiotError as exc:
         print(f"riot error: {exc}", file=sys.stderr)
