@@ -18,6 +18,9 @@ Grabbing `RIOT_SSID` (one time, desktop browser):
 1. Open <https://auth.riotgames.com/authorize?redirect_uri=http%3A%2F%2Flocalhost%2Fredirect&client_id=riot-client&response_type=token%20id_token&nonce=1&scope=openid%20link%20ban%20lol_region%20account&prompt=login>
    and sign in. Landing on "can't reach localhost" is expected.
 2. DevTools -> Application -> Cookies -> `https://auth.riotgames.com` -> copy `ssid`.
+   The login form itself lives on `authenticate.riotgames.com` (cookies `authenticator.sid`,
+   `tdid`, `__cflb`); `ssid` only appears on `auth.riotgames.com` after the credentials are
+   submitted and the page bounces to `localhost/redirect`.
 3. Paste into `.env` as `RIOT_SSID`.
 
 ## Use
