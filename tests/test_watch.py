@@ -48,6 +48,12 @@ def test_find_hits_empty_terms_is_noop():
     assert watch.find_hits(_store(), []) == []
 
 
+def test_build_watch_payload_wraps_numeric_mention():
+    hits = watch.find_hits(_store(), watch.parse_terms("ghost"))
+    assert discord.build_watch_payload(hits, "42")["content"].startswith("<@42> ")
+    assert not discord.build_watch_payload(hits)["content"].startswith("<@")
+
+
 def test_build_watch_payload_pings_and_limits_embeds():
     hits = watch.find_hits(_store(), watch.parse_terms("sovereign"))
     payload = discord.build_watch_payload(hits, mention="<@42>")

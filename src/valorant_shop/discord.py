@@ -95,6 +95,8 @@ def build_accessories_payload(store: Store, now: float | None = None) -> dict:
 def build_watch_payload(hits, mention: str = "") -> dict:
     """Alert for watchlist hits: one embed per matched skin/gun."""
     names = ", ".join(h.name for h in hits)
+    if mention.strip().isdigit():
+        mention = f"<@{mention.strip()}>"
     content = (f"{mention} " if mention else "") + f"**Watchlist hit** — {names} is in your shop"
     embeds = []
     for hit in hits:
