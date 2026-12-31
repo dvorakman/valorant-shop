@@ -32,8 +32,13 @@ def find_hits(store: Store, terms: list[str]) -> list[Hit]:
     for offer in store.offers:
         if _matches(offer.name, terms):
             hits.append(
-                Hit(offer.name, "daily", f"{offer.price:,} VP · {offer.tier_name}",
-                    offer.tier_color, offer.icon)
+                Hit(
+                    offer.name,
+                    "daily",
+                    f"{offer.price:,} VP · {offer.tier_name}",
+                    offer.tier_color,
+                    offer.icon,
+                )
             )
     bundle = store.bundle
     if bundle:
@@ -44,10 +49,10 @@ def find_hits(store: Store, terms: list[str]) -> list[Hit]:
         else:
             for item in bundle.items:
                 if _matches(item, terms):
-                    hits.append(
-                        Hit(item, "bundle", f"in bundle {bundle.name}", "", bundle.icon)
-                    )
+                    hits.append(Hit(item, "bundle", f"in bundle {bundle.name}", "", bundle.icon))
     for acc in store.accessories:
         if _matches(acc.name, terms):
-            hits.append(Hit(acc.name, "accessories", f"{acc.price:,} KC · {acc.kind}", "", acc.icon))
+            hits.append(
+                Hit(acc.name, "accessories", f"{acc.price:,} KC · {acc.kind}", "", acc.icon)
+            )
     return hits

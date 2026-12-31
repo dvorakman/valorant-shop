@@ -40,13 +40,13 @@ uv run valorant-shop timers    # rename the locked voice channels to the time ti
 
 Exit codes: 0 ok, 2 auth expired (needs a fresh `ssid`), 3 Riot/API error.
 
-`post` writes two messages: the daily skins + bundle to `DISCORD_CHANNEL_DAILY`, the
-Kingdom-Credit accessories to `DISCORD_CHANNEL_ACCESSORIES`. Each channel is deduped on
-its own signature in `state.json` (skins rotate daily, accessories weekly), so a re-run or
-double cron fire is harmless and the accessory channel only gets a message when the set
-actually changes. `--force` overrides. The same state stores each reset timestamp, which
-is what `timers` reads to rename `VOICE_CHANNEL_DAILY` / `VOICE_CHANNEL_ACCESSORIES`
-(`daily · 22h 39m`, `accessories · 6d 22h`).
+`post` keeps one message per channel: the daily skins + bundle in `DISCORD_CHANNEL_DAILY`, the
+Kingdom-Credit accessories in `DISCORD_CHANNEL_ACCESSORIES`. `state.json` remembers each
+message id, so later runs edit that message in place (PATCH) instead of posting again; a fresh
+message is posted only when the stored one is gone (deleted by hand, >14 days old). `--force`
+posts a fresh message and deletes the old one. The same state stores each reset timestamp,
+which is what `timers` reads to rename `VOICE_CHANNEL_DAILY` / `VOICE_CHANNEL_ACCESSORIES`
+(`daily · 22h 39m`, `accessories · 6d 22h`). Watchlist alerts are still new messages.
 
 ## Deploy (this box)
 

@@ -115,16 +115,32 @@ def post(payload: dict, token: str, channel_id: str) -> str:
     with httpx.Client(timeout=30.0) as client:
         resp = client.post(
             f"{API}/channels/{channel_id}/messages",
-            headers={
-                "Authorization": f"Bot {token}",
-                "Content-Type": "application/json",
-                "User-Agent": USER_AGENT,
-            },
+            headers=_headers(token),
             content=json.dumps(payload),
         )
     if resp.status_code >= 400:
         raise RuntimeError(f"discord returned {resp.status_code}: {resp.text[:300]}")
     return resp.json()["id"]
+
+
+def edit(payload: dict, token: str, channel_id: str, message_id: str) -> bool:
+    """Overwrite an existing message in place.
+
+    Returns False when the message is gone or no longer editable (deleted by hand,
+    >14 days old, someone else's message) so the caller can fall back to a fresh
+    post; raises on anything else.
+    """
+    with httpx.Client(timeout=30.0) as client:
+        resp = client.patch(
+            f"{API}/channels/{channel_id}/messages/{message_id}",
+            headers=_headers(token),
+            content=json.dumps(payload),
+        )
+    if resp.status_code in (400, 403, 404):
+        return False
+    if resp.status_code >= 400:
+        raise RuntimeError(f"discord returned {resp.status_code}: {resp.text[:300]}")
+    return True
 
 
 def _headers(token: str) -> dict[str, str]:
@@ -133,6 +149,17 @@ def _headers(token: str) -> dict[str, str]:
         "Content-Type": "application/json",
         "User-Agent": USER_AGENT,
     }
+
+
+def delete(token: str, channel_id: str, message_id: str) -> bool:
+    """Delete a message; False when it is already gone."""
+    with httpx.Client(timeout=30.0, headers=_headers(token)) as client:
+        resp = client.delete(f"{API}/channels/{channel_id}/messages/{message_id}")
+    if resp.status_code in (404, 400):
+        return False
+    if resp.status_code >= 400:
+        raise RuntimeError(f"discord returned {resp.status_code}: {resp.text[:300]}")
+    return True
 
 
 def rename_channel(token: str, channel_id: str, name: str) -> bool:

@@ -189,10 +189,20 @@ def test_remaining_formats_days_and_hours():
     assert _remaining(-120) == "resetting…"
 
 
-def test_already_posted_is_per_channel():
-    from valorant_shop.cli import already_posted
+def test_sync_message_edits_in_place_then_falls_back_to_post(monkeypatch):
+    from valorant_shop import cli, discord
 
-    state = {"daily": {"signature": "aaa", "message_id": "1"}}
-    assert already_posted(state, "daily", "aaa") == "1"
-    assert already_posted(state, "daily", "bbb") is None
-    assert already_posted(state, "accessories", "aaa") is None
+    calls = []
+    monkeypatch.setattr(discord, "post", lambda *a: calls.append(("post", *a)) or "new")
+    monkeypatch.setattr(discord, "edit", lambda *a: calls.append(("edit", *a)) or True)
+    monkeypatch.setattr(discord, "delete", lambda *a: calls.append(("delete", *a)) or True)
+
+    assert cli.sync_message("old", {}, "t", "c") == ("old", "edited in place")
+    assert calls[-1][0] == "edit" and calls[-1][4] == "old"
+
+    monkeypatch.setattr(discord, "edit", lambda *a: False)
+    assert cli.sync_message("old", {}, "t", "c") == ("new", "posted")
+
+    calls.clear()
+    assert cli.sync_message("old", {}, "t", "c", force=True) == ("new", "posted (fresh)")
+    assert [c[0] for c in calls] == ["post", "delete"]

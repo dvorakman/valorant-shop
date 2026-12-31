@@ -51,13 +51,6 @@ def save_state(state: dict) -> None:
     tmp.replace(STATE_PATH)
 
 
-def already_posted(state: dict, key: str, sig: str) -> str | None:
-    entry = state.get(key) or {}
-    if entry.get("signature") == sig:
-        return entry.get("message_id", "?")
-    return None
-
-
 def fetch_store(token_url: str | None = None) -> store.Store:
     a = assets.load()
     if token_url:
@@ -84,6 +77,23 @@ def cmd_preview(args: argparse.Namespace) -> int:
         for a in st.accessories:
             print(f"  - {a.name} — {a.price:,} KC ({a.kind})")
     return EXIT_OK
+
+
+def sync_message(
+    existing: str | None, payload: dict, token: str, channel: str, force: bool = False
+) -> tuple[str, str]:
+    """Keep one shop message per channel: edit it in place, post only if it is gone.
+
+    `force` posts a fresh message and deletes the old one. Returns (message_id, action).
+    """
+    if force:
+        message_id = discord.post(payload, token, channel)
+        if existing and existing != message_id:
+            discord.delete(token, channel, existing)
+        return message_id, "posted (fresh)"
+    if existing and discord.edit(payload, token, channel, existing):
+        return existing, "edited in place"
+    return discord.post(payload, token, channel), "posted"
 
 
 def cmd_post(args: argparse.Namespace) -> int:
@@ -120,20 +130,16 @@ def cmd_post(args: argparse.Namespace) -> int:
     for key, sig, payload, channel, reset_at in targets:
         if key == "accessories" and not st.accessories:
             continue
-        if not args.force:
-            existing = already_posted(state, key, sig)
-            if existing:
-                print(f"{key}: already posted (message {existing}), skipping")
-                continue
+        existing = (state.get(key) or {}).get("message_id")
         try:
-            message_id = discord.post(payload, token, channel)
+            message_id, action = sync_message(existing, payload, token, channel, args.force)
         except (httpx.HTTPError, RuntimeError) as exc:
             print(f"{key}: discord error: {exc}", file=sys.stderr)
             exit_code = EXIT_DISCORD
             continue
         state[key] = {"signature": sig, "message_id": message_id, "reset_at": reset_at}
         save_state(state)
-        print(f"{key}: posted to {channel} (message {message_id})")
+        print(f"{key}: {action} in {channel} (message {message_id})")
 
     terms = watch.parse_terms(config.get("WATCH_SKINS", required=False))
     hits = watch.find_hits(st, terms)
@@ -146,17 +152,17 @@ def cmd_post(args: argparse.Namespace) -> int:
                 fresh or hits, config.get("WATCH_MENTION", required=False)
             )
             try:
-                message_id = discord.post(
-                    payload, token, config.get("DISCORD_CHANNEL_DAILY")
-                )
+                message_id = discord.post(payload, token, config.get("DISCORD_CHANNEL_DAILY"))
             except (httpx.HTTPError, RuntimeError) as exc:
                 print(f"watch: discord error: {exc}", file=sys.stderr)
                 exit_code = EXIT_DISCORD
             else:
                 state["watch"] = {**seen, **{h.name: reset_at for h in (fresh or hits)}}
                 save_state(state)
-                print(f"watch: alerted for {', '.join(h.name for h in fresh or hits)} "
-                      f"(message {message_id})")
+                print(
+                    f"watch: alerted for {', '.join(h.name for h in fresh or hits)} "
+                    f"(message {message_id})"
+                )
 
     return exit_code
 
