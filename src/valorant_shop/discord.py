@@ -30,7 +30,9 @@ def _duration(seconds: int) -> str:
     return f"{hours}h {minutes}m"
 
 
-def build_daily_payload(store: Store, now: float | None = None) -> dict:
+def build_daily_payload(
+    store: Store, now: float | None = None, watch_terms: list[str] | None = None
+) -> dict:
     """Skins + featured bundle -> #daily-shop."""
     now = now or time.time()
     reset_at = int(now + store.seconds_remaining)
@@ -38,6 +40,8 @@ def build_daily_payload(store: Store, now: float | None = None) -> dict:
     content = f"**Daily shop** · rotates <t:{reset_at}:R>" + (
         f" · wallet **{store.wallet_vp:,} VP**" if store.wallet_vp else ""
     )
+    if watch_terms:
+        content += f" · watching: {', '.join(watch_terms)}"
 
     embeds = []
     for offer in store.offers:

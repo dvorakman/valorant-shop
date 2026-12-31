@@ -111,7 +111,8 @@ def hit_reset_at(hit, st: store.Store, now: float) -> int:
 def cmd_post(args: argparse.Namespace) -> int:
     st = fetch_store(args.token_url)
     now = time.time()
-    daily_payload = discord.build_daily_payload(st, now)
+    terms = watch.parse_terms(config.get("WATCH_SKINS", required=False))
+    daily_payload = discord.build_daily_payload(st, now, terms)
     acc_payload = discord.build_accessories_payload(st, now)
 
     if args.dry_run:
@@ -153,7 +154,6 @@ def cmd_post(args: argparse.Namespace) -> int:
         save_state(state)
         print(f"{key}: {action} in {channel} (message {message_id})")
 
-    terms = watch.parse_terms(config.get("WATCH_SKINS", required=False))
     hits = watch.find_hits(st, terms)
     channel_daily = config.get("DISCORD_CHANNEL_DAILY")
     live = [a for a in state.get("watch_alerts") or [] if a["reset_at"] > now]

@@ -48,6 +48,14 @@ def test_find_hits_empty_terms_is_noop():
     assert watch.find_hits(_store(), []) == []
 
 
+def test_daily_payload_lists_watch_terms():
+    st = _store()
+    content = discord.build_daily_payload(st, 1000.0, ["ghost", "reaver"])["content"]
+    assert content.endswith(" · watching: ghost, reaver")
+    assert "watching" not in discord.build_daily_payload(st, 1000.0, [])["content"]
+    assert "watching" not in discord.build_daily_payload(st, 1000.0)["content"]
+
+
 def test_build_watch_payload_wraps_numeric_mention():
     hits = watch.find_hits(_store(), watch.parse_terms("ghost"))
     assert discord.build_watch_payload(hits, "42")["content"].startswith("<@42> ")

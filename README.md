@@ -60,7 +60,8 @@ Set `WATCH_SKINS` in `.env` to comma-separated substrings (case-insensitive) of 
 accessory names. After the normal post, `post` checks the current store and, on a hit, sends a
 separate alert message to `DISCORD_CHANNEL_DAILY` (one embed per hit, ping `WATCH_MENTION` if set —
 a Discord user id like `<@123...>`). Alerts dedupe per store reset, so a watched skin sitting in
-the shop alerts once per rotation, not once per cron run.
+the shop alerts once per rotation, not once per cron run. The daily shop message header ends with
+`· watching: <terms>` so the channel shows what is being watched.
 
 Each alert records the rotation it belongs to (daily reset, or the weekly accessory reset for
 accessory hits) in `state.json` under `watch_alerts`. On the next run after that rotation ends the
