@@ -62,6 +62,12 @@ separate alert message to `DISCORD_CHANNEL_DAILY` (one embed per hit, ping `WATC
 a Discord user id like `<@123...>`). Alerts dedupe per store reset, so a watched skin sitting in
 the shop alerts once per rotation, not once per cron run.
 
+Each alert records the rotation it belongs to (daily reset, or the weekly accessory reset for
+accessory hits) in `state.json` under `watch_alerts`. On the next run after that rotation ends the
+alert message is deleted, so the channel only ever holds alerts for the current rotation. If a
+delete fails the alert stays queued and is retried next run. `--force` clears live alerts and
+re-alerts the current hits.
+
 ## Tests
 
 ```sh

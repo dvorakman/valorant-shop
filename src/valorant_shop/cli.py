@@ -96,6 +96,18 @@ def sync_message(
     return discord.post(payload, token, channel), "posted"
 
 
+def _alert_names(alert: dict) -> list[str]:
+    return alert.get("names") or [alert.get("name", "")]
+
+
+def hit_reset_at(hit, st: store.Store, now: float) -> int:
+    """When the rotation a watch hit belongs to ends (daily shop vs weekly accessories)."""
+    seconds = (
+        st.accessories_seconds_remaining if hit.where == "accessories" else st.seconds_remaining
+    )
+    return int(now + seconds)
+
+
 def cmd_post(args: argparse.Namespace) -> int:
     st = fetch_store(args.token_url)
     now = time.time()
@@ -143,26 +155,48 @@ def cmd_post(args: argparse.Namespace) -> int:
 
     terms = watch.parse_terms(config.get("WATCH_SKINS", required=False))
     hits = watch.find_hits(st, terms)
+    channel_daily = config.get("DISCORD_CHANNEL_DAILY")
+    live = [a for a in state.get("watch_alerts") or [] if a["reset_at"] > now]
+    expired = [a for a in state.get("watch_alerts") or [] if a["reset_at"] <= now]
+    if args.force:
+        expired, live = live + expired, []
+    for alert in expired:
+        try:
+            discord.delete(token, channel_daily, alert["message_id"])
+        except (httpx.HTTPError, RuntimeError) as exc:
+            print(f"watch: delete failed for {alert['message_id']}: {exc}", file=sys.stderr)
+            exit_code = EXIT_DISCORD
+            live.append(alert)
+            continue
+        print(f"watch: cleared alert for {', '.join(_alert_names(alert))}")
+    state["watch_alerts"] = live
+    save_state(state)
+
     if hits:
-        reset_at = int(now + st.seconds_remaining)
-        seen = state.get("watch") or {}
-        fresh = [h for h in hits if seen.get(h.name) != reset_at]
-        if fresh or args.force:
+        current = {h.name: hit_reset_at(h, st, now) for h in hits}
+        alerted = {n for a in live for n in _alert_names(a)}
+        fresh = [h for h in hits if h.name not in alerted]
+        if fresh:
             payload = discord.build_watch_payload(
-                fresh or hits, config.get("WATCH_MENTION", required=False)
+                fresh, config.get("WATCH_MENTION", required=False)
             )
             try:
-                message_id = discord.post(payload, token, config.get("DISCORD_CHANNEL_DAILY"))
+                message_id = discord.post(payload, token, channel_daily)
             except (httpx.HTTPError, RuntimeError) as exc:
                 print(f"watch: discord error: {exc}", file=sys.stderr)
                 exit_code = EXIT_DISCORD
             else:
-                state["watch"] = {**seen, **{h.name: reset_at for h in (fresh or hits)}}
-                save_state(state)
-                print(
-                    f"watch: alerted for {', '.join(h.name for h in fresh or hits)} "
-                    f"(message {message_id})"
+                names = [h.name for h in fresh]
+                state.setdefault("watch_alerts", []).append(
+                    {
+                        "names": names,
+                        "name": ", ".join(names),
+                        "reset_at": min(current[n] for n in names),
+                        "message_id": message_id,
+                    }
                 )
+                save_state(state)
+                print(f"watch: alerted for {', '.join(names)} (message {message_id})")
 
     return exit_code
 

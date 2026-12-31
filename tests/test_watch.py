@@ -61,3 +61,57 @@ def test_build_watch_payload_pings_and_limits_embeds():
     assert len(payload["embeds"]) <= 10
     assert payload["embeds"][0]["title"] in {"Sovereign Ghost", "Sovereign Collection"}
     assert 0 <= payload["embeds"][0]["color"] <= 0xFFFFFF
+
+
+def _run_post(monkeypatch, tmp_path, st, now, calls, daily_channel="cd"):
+    from valorant_shop import cli, discord
+
+    monkeypatch.setattr(cli, "STATE_PATH", tmp_path / "state.json")
+    monkeypatch.setattr(cli, "fetch_store", lambda token_url=None: st)
+    monkeypatch.setattr(cli.time, "time", lambda: now)
+    env = {
+        "DISCORD_BOT_TOKEN": "tok",
+        "DISCORD_CHANNEL_DAILY": daily_channel,
+        "DISCORD_CHANNEL_ACCESSORIES": "ca",
+        "WATCH_SKINS": "ghost",
+        "WATCH_MENTION": "",
+    }
+    monkeypatch.setattr(cli.config, "get", lambda key, required=True: env.get(key, ""))
+    monkeypatch.setattr(
+        discord, "post", lambda payload, t, ch: calls.append(("post", ch, payload)) or "m-new"
+    )
+    monkeypatch.setattr(discord, "edit", lambda *a: calls.append(("edit", a[2], a[3])) or True)
+    monkeypatch.setattr(
+        discord, "delete", lambda t, ch, mid: calls.append(("delete", ch, mid)) or True
+    )
+    return cli.main(["post"])
+
+
+def test_watch_alert_posted_once_per_rotation_and_deleted_on_rotation(monkeypatch, tmp_path):
+    calls = []
+    st = _store()
+    assert _run_post(monkeypatch, tmp_path, st, 1000.0, calls) == 0
+    alerts = [
+        c for c in calls if c[0] == "post" and c[1] == "cd" and "Watchlist hit" in c[2]["content"]
+    ]
+    assert len(alerts) == 1
+    assert alerts[0][2]["content"].endswith("Sovereign Ghost is in your shop")
+
+    calls.clear()
+    _run_post(monkeypatch, tmp_path, st, 2000.0, calls)  # same rotation (resets at 4600)
+    assert [c for c in calls if c[0] in ("post", "delete") and "Watchlist" in str(c)] == []
+
+    calls.clear()
+    _run_post(monkeypatch, tmp_path, st, 5000.0, calls)  # rotation ended
+    deletes = [c for c in calls if c[0] == "delete"]
+    assert deletes == [("delete", "cd", "m-new")]
+    assert len([c for c in calls if c[0] == "post" and "Watchlist hit" in c[2]["content"]]) == 1
+
+
+def test_watch_alert_skipped_when_skin_not_in_shop(monkeypatch, tmp_path):
+    calls = []
+    st = _store()
+    st.offers = [o for o in st.offers if "Ghost" not in o.name]
+    st.accessories = []
+    _run_post(monkeypatch, tmp_path, st, 1000.0, calls)
+    assert [c for c in calls if c[0] == "post" and "Watchlist hit" in c[2]["content"]] == []
